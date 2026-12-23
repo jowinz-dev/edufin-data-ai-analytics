@@ -1,0 +1,666 @@
+{
+  "datasets": [
+    {
+      "name": "4be39c6b",
+      "displayName": "Data Validation",
+      "queryLines": [
+        "SELECT \r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  COUNT(DISTINCT customer_id) AS unique_customers,\r\n",
+        "  COUNT(DISTINCT l.customer_id) AS customers_with_loans,\r\n",
+        "  MIN(loan_amount) AS min_loan,\r\n",
+        "  MAX(loan_amount) AS max_loan,\r\n",
+        "  COUNT(DISTINCT CASE WHEN loan_status = 'Defaulted' THEN customer_id END) AS customers_with_defaults\r\n",
+        "FROM sap_dev.edufin_national.loans l;"
+      ]
+    },
+    {
+      "name": "9c534baf",
+      "displayName": "Query 2A - CIBIL Segmentation",
+      "queryLines": [
+        "SELECT \r\n",
+        "  CASE \r\n",
+        "    WHEN c.cibil_score < 600 THEN '<600'\r\n",
+        "    WHEN c.cibil_score >= 600 AND c.cibil_score <= 650 THEN '600-650'\r\n",
+        "    WHEN c.cibil_score >= 651 AND c.cibil_score <= 700 THEN '651-700'\r\n",
+        "    WHEN c.cibil_score >= 701 AND c.cibil_score <= 750 THEN '701-750'\r\n",
+        "    WHEN c.cibil_score > 750 THEN '750+'\r\n",
+        "  END AS cibil_segment,\r\n",
+        "  COUNT(l.loan_id) AS total_loans,\r\n",
+        "  COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) AS defaulted_count,\r\n",
+        "  ROUND((COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) * 100) / COUNT(*), 2) AS default_rate_pct,\r\n",
+        "  ROUND(SUM(l.loan_amount) / 10000000, 2) AS total_exposure_cr,\r\n",
+        "  ROUND(SUM(CASE WHEN l.loan_status = 'Defaulted' THEN l.loan_amount ELSE 0 END) / 10000000, 2) AS defaulted_value_cr\r\n",
+        "FROM sap_dev.edufin_national.loans l\r\n",
+        "JOIN sap_dev.edufin_national.customers c ON l.customer_id = c.customer_id\r\n",
+        "GROUP BY cibil_segment\r\n",
+        "ORDER BY default_rate_pct DESC;"
+      ]
+    },
+    {
+      "name": "cf708beb",
+      "displayName": "Query2B -Age-Based Risk",
+      "queryLines": [
+        "SELECT \r\n",
+        "  CASE \r\n",
+        "    WHEN c.age < 25 THEN '18-24'\r\n",
+        "    WHEN c.age >= 25 AND c.age <= 35 THEN '25-35'\r\n",
+        "    WHEN c.age >= 36 AND c.age <= 45 THEN '36-45'\r\n",
+        "    WHEN c.age >= 46 AND c.age <= 60 THEN '46-60'\r\n",
+        "    WHEN c.age > 60 THEN '60+'\r\n",
+        "  END AS age_segment,\r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) AS defaulted_count,\r\n",
+        "  ROUND((COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) * 100.0) / COUNT(*), 2) AS default_rate_pct,\r\n",
+        "  ROUND(SUM(l.loan_amount) / 10000000, 2) AS total_exposure_cr,\r\n",
+        "  ROUND(AVG(l.loan_amount) / 100000, 2) AS avg_loan_size_lakh,\r\n",
+        "  ROUND(SUM(CASE WHEN l.loan_status = 'Defaulted' THEN l.loan_amount ELSE 0 END) / 10000000, 2) AS defaulted_amount_cr\r\n",
+        "FROM sap_dev.edufin_national.loans l\r\n",
+        "JOIN sap_dev.edufin_national.customers c ON l.customer_id = c.customer_id\r\n",
+        "GROUP BY age_segment\r\n",
+        "ORDER BY \r\n",
+        "  CASE \r\n",
+        "    WHEN age_segment = '18-24' THEN 1\r\n",
+        "    WHEN age_segment = '25-35' THEN 2\r\n",
+        "    WHEN age_segment = '36-45' THEN 3\r\n",
+        "    WHEN age_segment = '46-60' THEN 4\r\n",
+        "    WHEN age_segment = '60+' THEN 5\r\n",
+        "  END;"
+      ]
+    },
+    {
+      "name": "8f60f664",
+      "displayName": "Query 2C - Income-Based Default Analysis",
+      "queryLines": [
+        "SELECT \r\n",
+        "  CASE \r\n",
+        "    WHEN c.annual_income < 300000 THEN '<3L'\r\n",
+        "    WHEN c.annual_income >= 300000 AND c.annual_income <= 600000 THEN '3L-6L'\r\n",
+        "    WHEN c.annual_income >= 600001 AND c.annual_income <= 1200000 THEN '6L-12L'\r\n",
+        "    WHEN c.annual_income > 1200000 THEN '12L+'\r\n",
+        "  END AS income_segment,\r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  SUM(CASE WHEN l.loan_status = 'Defaulted' THEN 1 ELSE 0 END) AS defaulted_count,\r\n",
+        "  ROUND((SUM(CASE WHEN l.loan_status = 'Defaulted' THEN 1 ELSE 0 END) * 100.0) / COUNT(*), 2) AS default_rate_pct,\r\n",
+        "  ROUND(SUM(CASE WHEN l.loan_status = 'Active' THEN l.loan_amount ELSE 0 END) / 10000000, 2) AS active_value_cr,\r\n",
+        "  ROUND(SUM(CASE WHEN l.loan_status = 'Defaulted' THEN l.loan_amount ELSE 0 END) / 10000000, 2) AS defaulted_amount_cr,\r\n",
+        "  ROUND(SUM(CASE WHEN l.loan_status = 'Defaulted' THEN l.loan_amount ELSE 0 END) * 100.0\r\n",
+        "    / SUM(SUM(CASE WHEN l.loan_status = 'Defaulted' THEN l.loan_amount ELSE 0 END)) OVER (), 2) AS pct_of_total_defaulted_value\r\n",
+        "FROM sap_dev.edufin_national.loans l\r\n",
+        "JOIN sap_dev.edufin_national.customers c ON l.customer_id = c.customer_id\r\n",
+        "GROUP BY income_segment\r\n",
+        "ORDER BY defaulted_amount_cr DESC;"
+      ]
+    },
+    {
+      "name": "19fb50a7",
+      "displayName": "Query 2D - Employment + Income Combined",
+      "queryLines": [
+        "SELECT \r\n",
+        "  c.employment_type,\r\n",
+        "  CASE \r\n",
+        "    WHEN c.annual_income < 300000 THEN '<3L'\r\n",
+        "    WHEN c.annual_income >= 300000 AND c.annual_income <= 600000 THEN '3L-6L'\r\n",
+        "    WHEN c.annual_income >= 600001 AND c.annual_income <= 1200000 THEN '6L-12L'\r\n",
+        "    WHEN c.annual_income > 1200000 THEN '12L+'\r\n",
+        "  END AS income_segment,\r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) AS defaulted_count,\r\n",
+        "  ROUND((COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) * 100.0) / COUNT(*), 2) AS default_rate_pct,\r\n",
+        "  ROUND(SUM(CASE WHEN l.loan_status = 'Defaulted' THEN l.loan_amount ELSE 0 END) / 10000000, 2) AS defaulted_value_cr\r\n",
+        "FROM sap_dev.edufin_national.loans l\r\n",
+        "JOIN sap_dev.edufin_national.customers c ON l.customer_id = c.customer_id\r\n",
+        "GROUP BY c.employment_type, income_segment\r\n",
+        "ORDER BY default_rate_pct DESC;"
+      ]
+    },
+    {
+      "name": "ad4da54b",
+      "displayName": "Query 2E - Customer Risk Priority",
+      "queryLines": [
+        "WITH defaulted_customers AS (\r\n",
+        "  SELECT \r\n",
+        "    l.customer_id,\r\n",
+        "    COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) AS default_count,\r\n",
+        "    SUM(CASE WHEN l.loan_status = 'Defaulted' THEN l.loan_amount ELSE 0 END) AS total_default_amount,\r\n",
+        "    MIN(c.cibil_score) AS min_cibil_score\r\n",
+        "  FROM sap_dev.edufin_national.loans l\r\n",
+        "  JOIN sap_dev.edufin_national.customers c ON l.customer_id = c.customer_id\r\n",
+        "  GROUP BY l.customer_id\r\n",
+        "  HAVING default_count > 0\r\n",
+        ")\r\n",
+        "SELECT \r\n",
+        "  d.customer_id,\r\n",
+        "  c.full_name,\r\n",
+        "  c.age,\r\n",
+        "  c.employment_type,\r\n",
+        "  ROUND(c.annual_income / 100000, 2) AS annual_income_lakh,\r\n",
+        "  d.default_count,\r\n",
+        "  ROUND(d.total_default_amount / 100000, 2) AS total_default_amount_lakh,\r\n",
+        "  d.min_cibil_score,\r\n",
+        "  CASE \r\n",
+        "    WHEN d.default_count > 1 AND d.total_default_amount >= 500000 AND d.min_cibil_score < 600 THEN 'TIER 1 (Critical)'\r\n",
+        "    WHEN d.default_count > 1 OR d.total_default_amount >= 500000 THEN 'TIER 2 (High)'\r\n",
+        "    ELSE 'TIER 3 (Medium)'\r\n",
+        "  END AS risk_tier,\r\n",
+        "  ROUND(\r\n",
+        "    (d.default_count * 2) + \r\n",
+        "    (d.total_default_amount / 100000) + \r\n",
+        "    (800 - d.min_cibil_score) / 10, 2\r\n",
+        "  ) AS priority_score\r\n",
+        "FROM defaulted_customers d\r\n",
+        "JOIN sap_dev.edufin_national.customers c ON d.customer_id = c.customer_id\r\n",
+        "ORDER BY priority_score DESC\r\n",
+        "LIMIT 50;"
+      ]
+    },
+    {
+      "name": "53f426df",
+      "displayName": "Query 2F - Top 5 Riskiest Combinations",
+      "queryLines": [
+        "SELECT \r\n",
+        "  c.employment_type,\r\n",
+        "  CASE \r\n",
+        "    WHEN c.annual_income < 300000 THEN '<3L'\r\n",
+        "    WHEN c.annual_income >= 300000 AND c.annual_income <= 600000 THEN '3L-6L'\r\n",
+        "    WHEN c.annual_income >= 600001 AND c.annual_income <= 1200000 THEN '6L-12L'\r\n",
+        "    WHEN c.annual_income > 1200000 THEN '12L+'\r\n",
+        "  END AS income_segment,\r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) AS defaulted_count,\r\n",
+        "  ROUND((COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) * 100.0) / COUNT(*), 2) AS default_rate_pct,\r\n",
+        "  ROUND(SUM(CASE WHEN l.loan_status = 'Defaulted' THEN l.loan_amount ELSE 0 END) / 10000000, 2) AS defaulted_value_cr\r\n",
+        "FROM sap_dev.edufin_national.loans l\r\n",
+        "JOIN sap_dev.edufin_national.customers c ON l.customer_id = c.customer_id\r\n",
+        "GROUP BY c.employment_type, income_segment\r\n",
+        "ORDER BY default_rate_pct DESC\r\n",
+        "LIMIT 5;"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "23dee466",
+      "displayName": "Customer Risk",
+      "layout": [
+        {
+          "widget": {
+            "name": "data-validation",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "4be39c6b",
+                  "fields": [
+                    {
+                      "name": "sum(total_loans)",
+                      "expression": "SUM(`total_loans`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Total Joined Loans & Customers",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_loans)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 0,
+            "width": 11,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "default-rate-cibil-score-band",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "9c534baf",
+                  "fields": [
+                    {
+                      "name": "cibil_segment",
+                      "expression": "`cibil_segment`"
+                    },
+                    {
+                      "name": "sum(default_rate_pct)",
+                      "expression": "SUM(`default_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Default Rate by CIBIL Score Band",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "cibil_segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(default_rate_pct)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 6,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "default-rate-customer-age-group",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cf708beb",
+                  "fields": [
+                    {
+                      "name": "age_segment",
+                      "expression": "`age_segment`"
+                    },
+                    {
+                      "name": "sum(default_rate_pct)",
+                      "expression": "SUM(`default_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Default Rate by Customer Age Group",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "age_segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(default_rate_pct)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 4,
+            "width": 5,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "default-rate-annual-income-bracket",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "8f60f664",
+                  "fields": [
+                    {
+                      "name": "income_segment",
+                      "expression": "`income_segment`"
+                    },
+                    {
+                      "name": "sum(default_rate_pct)",
+                      "expression": "SUM(`default_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Default Rate by Annual Income Bracket",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "income_segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(default_rate_pct)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "default-rate-employment-type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "19fb50a7",
+                  "fields": [
+                    {
+                      "name": "employment_type",
+                      "expression": "`employment_type`"
+                    },
+                    {
+                      "name": "sum(default_rate_pct)",
+                      "expression": "SUM(`default_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Default Rate by Employment Type",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "employment_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(default_rate_pct)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 8,
+            "width": 5,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "customer-risk-matrix-summary",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ad4da54b",
+                  "fields": [
+                    {
+                      "name": "customer_id",
+                      "expression": "`customer_id`"
+                    },
+                    {
+                      "name": "full_name",
+                      "expression": "`full_name`"
+                    },
+                    {
+                      "name": "age",
+                      "expression": "`age`"
+                    },
+                    {
+                      "name": "employment_type",
+                      "expression": "`employment_type`"
+                    },
+                    {
+                      "name": "annual_income_lakh",
+                      "expression": "`annual_income_lakh`"
+                    },
+                    {
+                      "name": "default_count",
+                      "expression": "`default_count`"
+                    },
+                    {
+                      "name": "total_default_amount_lakh",
+                      "expression": "`total_default_amount_lakh`"
+                    },
+                    {
+                      "name": "min_cibil_score",
+                      "expression": "`min_cibil_score`"
+                    },
+                    {
+                      "name": "risk_tier",
+                      "expression": "`risk_tier`"
+                    },
+                    {
+                      "name": "priority_score",
+                      "expression": "`priority_score`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Customer Risk Matrix Summary",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "customer_id"
+                  },
+                  {
+                    "fieldName": "full_name"
+                  },
+                  {
+                    "fieldName": "age"
+                  },
+                  {
+                    "fieldName": "employment_type"
+                  },
+                  {
+                    "fieldName": "annual_income_lakh"
+                  },
+                  {
+                    "fieldName": "default_count"
+                  },
+                  {
+                    "fieldName": "total_default_amount_lakh"
+                  },
+                  {
+                    "fieldName": "min_cibil_score"
+                  },
+                  {
+                    "fieldName": "risk_tier"
+                  },
+                  {
+                    "fieldName": "priority_score"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 17,
+            "width": 11,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "top-5-highest-risk-customer-segments",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "53f426df",
+                  "fields": [
+                    {
+                      "name": "employment_type",
+                      "expression": "`employment_type`"
+                    },
+                    {
+                      "name": "income_segment",
+                      "expression": "`income_segment`"
+                    },
+                    {
+                      "name": "total_loans",
+                      "expression": "`total_loans`"
+                    },
+                    {
+                      "name": "defaulted_count",
+                      "expression": "`defaulted_count`"
+                    },
+                    {
+                      "name": "default_rate_pct",
+                      "expression": "`default_rate_pct`"
+                    },
+                    {
+                      "name": "defaulted_value_cr",
+                      "expression": "`defaulted_value_cr`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Top 5 Highest-Risk Customer Segments",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "employment_type"
+                  },
+                  {
+                    "fieldName": "income_segment"
+                  },
+                  {
+                    "fieldName": "total_loans"
+                  },
+                  {
+                    "fieldName": "defaulted_count"
+                  },
+                  {
+                    "fieldName": "default_rate_pct"
+                  },
+                  {
+                    "fieldName": "defaulted_value_cr"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 12,
+            "width": 11,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
