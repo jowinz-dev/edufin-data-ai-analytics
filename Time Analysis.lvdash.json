@@ -1,0 +1,752 @@
+{
+  "datasets": [
+    {
+      "name": "24953006",
+      "displayName": "Query 3A - Monthly Default Rate Trend",
+      "queryLines": [
+        "WITH monthly AS (\r\n",
+        "  SELECT \r\n",
+        "    DATE_FORMAT(default_date, 'yyyy-MM') AS default_month,\r\n",
+        "    COUNT(*) AS total_defaults,\r\n",
+        "    ROUND(SUM(loan_amount) / 10000000, 2) AS default_value_cr\r\n",
+        "  FROM sap_dev.edufin_national.loans\r\n",
+        "  WHERE default_date IS NOT NULL\r\n",
+        "  GROUP BY default_month\r\n",
+        ")\r\n",
+        "SELECT \r\n",
+        "  default_month,\r\n",
+        "  total_defaults,\r\n",
+        "  default_value_cr,\r\n",
+        "  LAG(total_defaults) OVER (ORDER BY default_month) AS prev_month_defaults,\r\n",
+        "  total_defaults - LAG(total_defaults) OVER (ORDER BY default_month) AS mom_change,\r\n",
+        "  ROUND(\r\n",
+        "    (total_defaults - LAG(total_defaults) OVER (ORDER BY default_month)) * 100.0 \r\n",
+        "    / LAG(total_defaults) OVER (ORDER BY default_month), 2) AS mom_pct_change,\r\n",
+        "  ROUND(AVG(total_defaults) OVER (ORDER BY default_month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 2) AS moving_avg_3m\r\n",
+        "FROM monthly\r\n",
+        "ORDER BY default_month;"
+      ]
+    },
+    {
+      "name": "7722f16a",
+      "displayName": "Query 3B - Institutional Default Timing",
+      "queryLines": [
+        "WITH overall AS (\r\n",
+        "  SELECT \r\n",
+        "    ROUND(AVG(CASE WHEN loan_status = 'Defaulted' THEN DATEDIFF(default_date, disbursement_date) END), 0) AS overall_avg_days_to_default,\r\n",
+        "    ROUND(COUNT(CASE WHEN loan_status = 'Defaulted' THEN 1 END) * 100.0 / COUNT(*), 2) AS overall_default_rate_pct\r\n",
+        "  FROM sap_dev.edufin_national.loans\r\n",
+        "),\r\n",
+        "institution_metrics AS (\r\n",
+        "  SELECT \r\n",
+        "    i.institution_name,\r\n",
+        "    COUNT(*) AS total_loans,\r\n",
+        "    COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) AS total_defaults,\r\n",
+        "    ROUND(AVG(CASE WHEN l.loan_status = 'Defaulted' THEN DATEDIFF(l.default_date, l.disbursement_date) END), 0) AS avg_days_to_default,\r\n",
+        "    ROUND(SUM(CASE WHEN l.loan_status = 'Defaulted' THEN l.loan_amount ELSE 0 END) / 10000000, 2) AS total_defaulted_cr,\r\n",
+        "    ROUND(COUNT(CASE WHEN l.loan_status = 'Defaulted' THEN 1 END) * 100.0 / COUNT(*), 2) AS default_rate_pct\r\n",
+        "  FROM sap_dev.edufin_national.loans l\r\n",
+        "  JOIN sap_dev.edufin_national.institutions i ON l.institution_id = i.institution_id\r\n",
+        "  GROUP BY i.institution_name\r\n",
+        ")\r\n",
+        "SELECT \r\n",
+        "  institution_name,\r\n",
+        "  total_loans,\r\n",
+        "  total_defaults,\r\n",
+        "  default_rate_pct,\r\n",
+        "  avg_days_to_default,\r\n",
+        "  o.overall_avg_days_to_default,\r\n",
+        "  CASE WHEN avg_days_to_default < o.overall_avg_days_to_default THEN 'Faster than average (early warning)' \r\n",
+        "       ELSE 'Slower than average (stable)' END AS default_speed_flag,\r\n",
+        "  total_defaulted_cr,\r\n",
+        "  CASE \r\n",
+        "    WHEN avg_days_to_default < 90 AND default_rate_pct > o.overall_default_rate_pct THEN 'RED (consider exit)'\r\n",
+        "    WHEN avg_days_to_default > 180 AND default_rate_pct < o.overall_default_rate_pct THEN 'GREEN (expand)'\r\n",
+        "    ELSE 'WATCH'\r\n",
+        "  END AS partnership_signal\r\n",
+        "FROM institution_metrics m\r\n",
+        "CROSS JOIN overall o\r\n",
+        "WHERE total_defaults >= 5\r\n",
+        "ORDER BY avg_days_to_default ASC;"
+      ]
+    },
+    {
+      "name": "0679d12f",
+      "displayName": "Query 3C - Cohort Default Tracking",
+      "queryLines": [
+        "SELECT \r\n",
+        "  DATE_FORMAT(disbursement_date, 'yyyy-MM') AS cohort_month,\r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  COUNT(CASE WHEN loan_status = 'Defaulted' THEN 1 END) AS defaulted_loans,\r\n",
+        "  ROUND((COUNT(CASE WHEN loan_status = 'Defaulted' THEN 1 END) * 100.0) / COUNT(*), 2) AS default_rate_pct,\r\n",
+        "  CAST(FLOOR(months_between(current_date(), MIN(disbursement_date))) AS INT) AS cohort_age_months,\r\n",
+        "  CASE \r\n",
+        "    WHEN months_between(current_date(), MIN(disbursement_date)) < 12 THEN 'Immature (<12 months)'\r\n",
+        "    WHEN months_between(current_date(), MIN(disbursement_date)) BETWEEN 12 AND 24 THEN 'Maturing (12-24 months)'\r\n",
+        "    ELSE 'Mature (>24 months)'\r\n",
+        "  END AS maturity_status,\r\n",
+        "  CASE \r\n",
+        "    WHEN ROUND((COUNT(CASE WHEN loan_status = 'Defaulted' THEN 1 END) * 100.0) / COUNT(*), 2) < 5.00 THEN 'Normal'\r\n",
+        "    WHEN ROUND((COUNT(CASE WHEN loan_status = 'Defaulted' THEN 1 END) * 100.0) / COUNT(*), 2) >= 5.00 AND ROUND((COUNT(CASE WHEN loan_status = 'Defaulted' THEN 1 END) * 100.0) / COUNT(*), 2) < 10.00 THEN 'Warning'\r\n",
+        "    WHEN ROUND((COUNT(CASE WHEN loan_status = 'Defaulted' THEN 1 END) * 100.0) / COUNT(*), 2) >= 10.00 AND ROUND((COUNT(CASE WHEN loan_status = 'Defaulted' THEN 1 END) * 100.0) / COUNT(*), 2) < 15.00 THEN 'High Risk'\r\n",
+        "    WHEN ROUND((COUNT(CASE WHEN loan_status = 'Defaulted' THEN 1 END) * 100.0) / COUNT(*), 2) >= 15.00 THEN 'Severe Crisis'\r\n",
+        "  END AS risk_classification\r\n",
+        "FROM sap_dev.edufin_national.loans\r\n",
+        "GROUP BY cohort_month\r\n",
+        "ORDER BY cohort_month;"
+      ]
+    },
+    {
+      "name": "b116a13d",
+      "displayName": "Query 3D - Cumulative Financial Loss",
+      "queryLines": [
+        "WITH monthly_loss AS (\r\n",
+        "  SELECT \r\n",
+        "    DATE_FORMAT(default_date, 'yyyy-MM') AS default_month,\r\n",
+        "    ROUND(SUM(loan_amount) / 10000000, 2) AS monthly_loss_cr,\r\n",
+        "    CAST(ROUND(AVG(DATEDIFF(default_date, disbursement_date))) AS INT) AS avg_survival_days\r\n",
+        "  FROM sap_dev.edufin_national.loans\r\n",
+        "  WHERE loan_status = 'Defaulted' AND default_date IS NOT NULL\r\n",
+        "  GROUP BY default_month\r\n",
+        ")\r\n",
+        "SELECT \r\n",
+        "  default_month,\r\n",
+        "  monthly_loss_cr,\r\n",
+        "  ROUND(SUM(monthly_loss_cr) OVER (ORDER BY default_month), 2) AS cumulative_loss_cr,\r\n",
+        "  ROUND(monthly_loss_cr - LAG(monthly_loss_cr) OVER (ORDER BY default_month), 2) AS mom_loss_change_cr,\r\n",
+        "  ROUND(\r\n",
+        "    (monthly_loss_cr - LAG(monthly_loss_cr) OVER (ORDER BY default_month)) * 100.0 \r\n",
+        "    / LAG(monthly_loss_cr) OVER (ORDER BY default_month), 2) AS mom_pct_change,\r\n",
+        "  ROUND(AVG(monthly_loss_cr) OVER (ORDER BY default_month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 2) AS moving_avg_3m_cr,\r\n",
+        "  avg_survival_days\r\n",
+        "FROM monthly_loss\r\n",
+        "ORDER BY default_month;"
+      ]
+    },
+    {
+      "name": "2a010fea",
+      "displayName": "Query 3D2 - Quarterly Loss Summary & Forecast",
+      "queryLines": [
+        "WITH quarterly AS (\r\n",
+        "  SELECT \r\n",
+        "    YEAR(default_date) AS loss_year,\r\n",
+        "    QUARTER(default_date) AS loss_quarter_num,\r\n",
+        "    ROUND(SUM(loan_amount) / 10000000, 2) AS quarterly_loss_cr\r\n",
+        "  FROM sap_dev.edufin_national.loans\r\n",
+        "  WHERE loan_status = 'Defaulted' AND default_date IS NOT NULL\r\n",
+        "  GROUP BY loss_year, loss_quarter_num\r\n",
+        "),\r\n",
+        "recent AS (\r\n",
+        "  SELECT ROUND(AVG(monthly_loss_cr), 2) AS avg_recent_monthly_loss_cr\r\n",
+        "  FROM (\r\n",
+        "    SELECT DATE_FORMAT(default_date, 'yyyy-MM') AS default_month,\r\n",
+        "           ROUND(SUM(loan_amount) / 10000000, 2) AS monthly_loss_cr\r\n",
+        "    FROM sap_dev.edufin_national.loans\r\n",
+        "    WHERE loan_status = 'Defaulted' AND default_date IS NOT NULL\r\n",
+        "    GROUP BY default_month\r\n",
+        "    ORDER BY default_month DESC\r\n",
+        "    LIMIT 3\r\n",
+        "  )\r\n",
+        ")\r\n",
+        "SELECT \r\n",
+        "  CONCAT(CAST(q.loss_year AS STRING), '-Q', CAST(q.loss_quarter_num AS STRING)) AS loss_quarter,\r\n",
+        "  q.quarterly_loss_cr,\r\n",
+        "  ROUND(q.quarterly_loss_cr - LAG(q.quarterly_loss_cr) OVER (ORDER BY q.loss_year, q.loss_quarter_num), 2) AS qoq_change_cr,\r\n",
+        "  ROUND(q.quarterly_loss_cr - LAG(q.quarterly_loss_cr, 4) OVER (ORDER BY q.loss_year, q.loss_quarter_num), 2) AS yoy_change_cr,\r\n",
+        "  r.avg_recent_monthly_loss_cr,\r\n",
+        "  ROUND(r.avg_recent_monthly_loss_cr * 3, 2) AS next_quarter_projection_cr\r\n",
+        "FROM quarterly q\r\n",
+        "CROSS JOIN recent r\r\n",
+        "ORDER BY q.loss_year, q.loss_quarter_num;"
+      ]
+    },
+    {
+      "name": "6eb41e84",
+      "displayName": "Query 3E - Repayment Behavior Trends",
+      "queryLines": [
+        "SELECT \r\n",
+        "  DATE_FORMAT(disbursement_date, 'yyyy-MM') AS cohort_month,\r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  COUNT(CASE WHEN loan_status = 'Closed' THEN 1 END) AS closed_count,\r\n",
+        "  COUNT(CASE WHEN loan_status = 'Active' THEN 1 END) AS active_count,\r\n",
+        "  COUNT(CASE WHEN loan_status IN ('Defaulted', 'Overdue') THEN 1 END) AS at_risk_count,\r\n",
+        "  ROUND((COUNT(CASE WHEN loan_status = 'Closed' THEN 1 END) * 100.0) / COUNT(*), 2) AS closure_rate_pct,\r\n",
+        "  ROUND(COUNT(CASE WHEN loan_status = 'Active' THEN 1 END) * 1.0 \r\n",
+        "    / NULLIF(COUNT(CASE WHEN loan_status = 'Closed' THEN 1 END), 0), 2) AS active_to_closed_ratio,\r\n",
+        "  CAST(ROUND(AVG(CASE WHEN loan_status = 'Closed' THEN DATEDIFF(maturity_date, disbursement_date) END)) AS INT) AS avg_time_to_closure_days,\r\n",
+        "  ROUND((COUNT(CASE WHEN loan_status IN ('Closed', 'Active') THEN 1 END) * 100.0) / COUNT(*), 2) AS healthy_portfolio_pct\r\n",
+        "FROM sap_dev.edufin_national.loans\r\n",
+        "GROUP BY cohort_month\r\n",
+        "ORDER BY cohort_month;"
+      ]
+    },
+    {
+      "name": "edf6b4fc",
+      "displayName": "Data Validation check",
+      "queryLines": [
+        "SELECT \r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  MIN(disbursement_date) AS earliest_disbursement,\r\n",
+        "  MAX(disbursement_date) AS latest_disbursement,\r\n",
+        "  COUNT(DISTINCT EXTRACT(YEAR FROM disbursement_date)) AS year_span,\r\n",
+        "  COUNT(CASE WHEN default_date IS NOT NULL THEN 1 END) AS loans_with_default_date\r\n",
+        "FROM sap_dev.edufin_national.loans;\r\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "b3872a95",
+      "displayName": "Time Analysis",
+      "layout": [
+        {
+          "widget": {
+            "name": "time-analysis-data-coverage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "edf6b4fc",
+                  "fields": [
+                    {
+                      "name": "sum(total_loans)",
+                      "expression": "SUM(`total_loans`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Time Analysis Data Coverage",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_loans)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 5,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly-default-rate-trend-moving-average",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "24953006",
+                  "fields": [
+                    {
+                      "name": "default_month",
+                      "expression": "`default_month`"
+                    },
+                    {
+                      "name": "sum(default_value_cr)",
+                      "expression": "SUM(`default_value_cr`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Monthly Default Rate Trend & Moving Average",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "default_month",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(default_value_cr)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 0,
+            "width": 6,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "institutional-default-timing-analysis",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "0679d12f",
+                  "fields": [
+                    {
+                      "name": "cohort_month",
+                      "expression": "`cohort_month`"
+                    },
+                    {
+                      "name": "total_loans",
+                      "expression": "`total_loans`"
+                    },
+                    {
+                      "name": "defaulted_loans",
+                      "expression": "`defaulted_loans`"
+                    },
+                    {
+                      "name": "default_rate_pct",
+                      "expression": "`default_rate_pct`"
+                    },
+                    {
+                      "name": "cohort_age_months",
+                      "expression": "`cohort_age_months`"
+                    },
+                    {
+                      "name": "maturity_status",
+                      "expression": "`maturity_status`"
+                    },
+                    {
+                      "name": "risk_classification",
+                      "expression": "`risk_classification`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Loan Origination Cohort Default Tracking",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "cohort_month"
+                  },
+                  {
+                    "fieldName": "total_loans"
+                  },
+                  {
+                    "fieldName": "defaulted_loans"
+                  },
+                  {
+                    "fieldName": "default_rate_pct"
+                  },
+                  {
+                    "fieldName": "cohort_age_months"
+                  },
+                  {
+                    "fieldName": "maturity_status"
+                  },
+                  {
+                    "fieldName": "risk_classification"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "institutional-default-timing-analysis-1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "7722f16a",
+                  "fields": [
+                    {
+                      "name": "institution_name",
+                      "expression": "`institution_name`"
+                    },
+                    {
+                      "name": "total_loans",
+                      "expression": "`total_loans`"
+                    },
+                    {
+                      "name": "total_defaults",
+                      "expression": "`total_defaults`"
+                    },
+                    {
+                      "name": "default_rate_pct",
+                      "expression": "`default_rate_pct`"
+                    },
+                    {
+                      "name": "avg_days_to_default",
+                      "expression": "`avg_days_to_default`"
+                    },
+                    {
+                      "name": "overall_avg_days_to_default",
+                      "expression": "`overall_avg_days_to_default`"
+                    },
+                    {
+                      "name": "default_speed_flag",
+                      "expression": "`default_speed_flag`"
+                    },
+                    {
+                      "name": "total_defaulted_cr",
+                      "expression": "`total_defaulted_cr`"
+                    },
+                    {
+                      "name": "partnership_signal",
+                      "expression": "`partnership_signal`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`institution_name`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Institutional Default Timing Analysis",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "institution_name"
+                  },
+                  {
+                    "fieldName": "total_loans"
+                  },
+                  {
+                    "fieldName": "total_defaults"
+                  },
+                  {
+                    "fieldName": "default_rate_pct"
+                  },
+                  {
+                    "fieldName": "avg_days_to_default"
+                  },
+                  {
+                    "fieldName": "overall_avg_days_to_default"
+                  },
+                  {
+                    "fieldName": "default_speed_flag"
+                  },
+                  {
+                    "fieldName": "total_defaulted_cr"
+                  },
+                  {
+                    "fieldName": "partnership_signal"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 0
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "cumulative-financial-loss-over-time",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b116a13d",
+                  "fields": [
+                    {
+                      "name": "default_month",
+                      "expression": "`default_month`"
+                    },
+                    {
+                      "name": "sum(cumulative_loss_cr)",
+                      "expression": "SUM(`cumulative_loss_cr`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Cumulative Financial Loss Over Time",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "area",
+              "encodings": {
+                "x": {
+                  "fieldName": "default_month",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(cumulative_loss_cr)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "quarterly-financial-loss-summary",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2a010fea",
+                  "fields": [
+                    {
+                      "name": "loss_quarter",
+                      "expression": "`loss_quarter`"
+                    },
+                    {
+                      "name": "sum(quarterly_loss_cr)",
+                      "expression": "SUM(`quarterly_loss_cr`)"
+                    },
+                    {
+                      "name": "sum(next_quarter_projection_cr)",
+                      "expression": "SUM(`next_quarter_projection_cr`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Quarterly Financial Loss Summary",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "loss_quarter",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(quarterly_loss_cr)"
+                    },
+                    {
+                      "fieldName": "sum(next_quarter_projection_cr)"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "borrower-repayment-behavior-trends",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "6eb41e84",
+                  "fields": [
+                    {
+                      "name": "cohort_month",
+                      "expression": "`cohort_month`"
+                    },
+                    {
+                      "name": "total_loans",
+                      "expression": "`total_loans`"
+                    },
+                    {
+                      "name": "closed_count",
+                      "expression": "`closed_count`"
+                    },
+                    {
+                      "name": "active_count",
+                      "expression": "`active_count`"
+                    },
+                    {
+                      "name": "at_risk_count",
+                      "expression": "`at_risk_count`"
+                    },
+                    {
+                      "name": "closure_rate_pct",
+                      "expression": "`closure_rate_pct`"
+                    },
+                    {
+                      "name": "active_to_closed_ratio",
+                      "expression": "`active_to_closed_ratio`"
+                    },
+                    {
+                      "name": "avg_time_to_closure_days",
+                      "expression": "`avg_time_to_closure_days`"
+                    },
+                    {
+                      "name": "healthy_portfolio_pct",
+                      "expression": "`healthy_portfolio_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Borrower Repayment Behavior Trends",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "cohort_month"
+                  },
+                  {
+                    "fieldName": "total_loans"
+                  },
+                  {
+                    "fieldName": "closed_count"
+                  },
+                  {
+                    "fieldName": "active_count"
+                  },
+                  {
+                    "fieldName": "at_risk_count"
+                  },
+                  {
+                    "fieldName": "closure_rate_pct"
+                  },
+                  {
+                    "fieldName": "active_to_closed_ratio"
+                  },
+                  {
+                    "fieldName": "avg_time_to_closure_days"
+                  },
+                  {
+                    "fieldName": "healthy_portfolio_pct"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}

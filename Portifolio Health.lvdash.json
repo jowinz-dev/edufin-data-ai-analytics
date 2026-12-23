@@ -1,0 +1,573 @@
+{
+  "datasets": [
+    {
+      "name": "2b7df8a8",
+      "displayName": "data check",
+      "queryLines": [
+        "SELECT \r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  COUNT(DISTINCT loan_status) AS status_types,\r\n",
+        "  COUNT(DISTINCT customer_id) AS unique_customers\r\n",
+        "FROM sap_dev.edufin_regional.loans;"
+      ]
+    },
+    {
+      "name": "369365e3",
+      "displayName": "portifolio status distribution",
+      "queryLines": [
+        "SELECT \r\n",
+        "  loan_status,\r\n",
+        "  COUNT(*) AS loan_count,\r\n",
+        "  ROUND(COUNT(*) * 100.0 / SUM(COUNT(*)) OVER (), 2) AS percentage\r\n",
+        "FROM sap_dev.edufin_regional.loans\r\n",
+        "GROUP BY loan_status\r\n",
+        "ORDER BY loan_count DESC;"
+      ]
+    },
+    {
+      "name": "f3c30165",
+      "displayName": "portifolio scale metrics",
+      "queryLines": [
+        "SELECT \r\n",
+        "  COUNT(DISTINCT customer_id) AS total_customers,\r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  ROUND(SUM(loan_amount) / 10000000, 2) AS portfolio_value_cr,\r\n",
+        "  ROUND(AVG(loan_amount) / 100000, 2) AS avg_loan_size_lakh,\r\n",
+        "  -- BRD Requirement 2: customer concentration risk - average loans per customer\r\n",
+        "  ROUND(COUNT(*) * 1.0 / COUNT(DISTINCT customer_id), 2) AS loans_per_customer\r\n",
+        "FROM sap_dev.edufin_regional.loans;"
+      ]
+    },
+    {
+      "name": "4132f560",
+      "displayName": "Risk concentration",
+      "queryLines": [
+        "SELECT \r\n",
+        "  CASE \r\n",
+        "    WHEN loan_amount < 300000 THEN 'Small (<₹3L)'\r\n",
+        "    WHEN loan_amount >= 300000 AND loan_amount <= 600000 THEN 'Medium (₹3L-₹6L)'\r\n",
+        "    WHEN loan_amount > 600000 THEN 'Large (>₹6L)'\r\n",
+        "  END AS risk_band,\r\n",
+        "  COUNT(*) AS total_loans,\r\n",
+        "  SUM(CASE WHEN loan_status = 'Defaulted' THEN 1 ELSE 0 END) AS defaulted_count,\r\n",
+        "  SUM(CASE WHEN loan_status = 'Overdue' THEN 1 ELSE 0 END) AS overdue_count,\r\n",
+        "  SUM(CASE WHEN loan_status = 'Active' THEN 1 ELSE 0 END) AS active_count,\r\n",
+        "  -- BRD Requirement 3: default rate (%) per loan size segment\r\n",
+        "  ROUND(SUM(CASE WHEN loan_status = 'Defaulted' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 2) AS default_rate_pct\r\n",
+        "FROM sap_dev.edufin_regional.loans\r\n",
+        "GROUP BY risk_band\r\n",
+        "ORDER BY \r\n",
+        "  CASE \r\n",
+        "    WHEN risk_band = 'Small (<₹3L)' THEN 1\r\n",
+        "    WHEN risk_band = 'Medium (₹3L-₹6L)' THEN 2\r\n",
+        "    WHEN risk_band = 'Large (>₹6L)' THEN 3\r\n",
+        "  END;"
+      ]
+    },
+    {
+      "name": "73b1ba3c",
+      "displayName": "financial impact",
+      "queryLines": [
+        "SELECT \r\n",
+        "  loan_status,\r\n",
+        "  ROUND(SUM(loan_amount) / 10000000, 2) AS total_value_cr\r\n",
+        "FROM sap_dev.edufin_regional.loans\r\n",
+        "GROUP BY loan_status\r\n",
+        "ORDER BY total_value_cr DESC;\r\n"
+      ]
+    },
+    {
+      "name": "71641690",
+      "displayName": "Executive Dashboard",
+      "queryLines": [
+        "WITH portfolio_metrics AS (\r\n",
+        "  SELECT \r\n",
+        "    COUNT(*) AS total_loans,\r\n",
+        "    SUM(CASE WHEN loan_status = 'Active' THEN 1 ELSE 0 END) AS active_count,\r\n",
+        "    SUM(CASE WHEN loan_status = 'Defaulted' THEN 1 ELSE 0 END) AS defaulted_count,\r\n",
+        "    SUM(CASE WHEN loan_status = 'Overdue' THEN 1 ELSE 0 END) AS overdue_count,\r\n",
+        "    ROUND(SUM(loan_amount) / 10000000, 2) AS portfolio_value_cr,\r\n",
+        "    ROUND(SUM(CASE WHEN loan_status IN ('Defaulted', 'Overdue') THEN loan_amount ELSE 0 END) / 10000000, 2) AS at_risk_value_cr,\r\n",
+        "    ROUND((SUM(CASE WHEN loan_status = 'Defaulted' THEN 1 ELSE 0 END) * 100.0) / COUNT(*), 2) AS default_rate_pct\r\n",
+        "  FROM sap_dev.edufin_regional.loans\r\n",
+        ")\r\n",
+        "\r\n",
+        "SELECT \r\n",
+        "  *,\r\n",
+        "  CASE \r\n",
+        "    WHEN default_rate_pct < 5.00 THEN 'HEALTHY'\r\n",
+        "    WHEN default_rate_pct >= 5.00 AND default_rate_pct < 10.00 THEN 'MODERATE RISK'\r\n",
+        "    WHEN default_rate_pct >= 10.00 AND default_rate_pct < 15.00 THEN 'HIGH RISK'\r\n",
+        "    WHEN default_rate_pct >= 15.00 THEN 'CRITICAL'\r\n",
+        "  END AS health_classification\r\n",
+        "FROM portfolio_metrics;\r\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "587c9898",
+      "displayName": "Portfolio Health",
+      "layout": [
+        {
+          "widget": {
+            "name": "loan-status-types",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2b7df8a8",
+                  "fields": [
+                    {
+                      "name": "sum(status_types)",
+                      "expression": "SUM(`status_types`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Loan Status Types",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(status_types)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "total-loans",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2b7df8a8",
+                  "fields": [
+                    {
+                      "name": "sum(total_loans)",
+                      "expression": "SUM(`total_loans`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Total Loans",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_loans)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "unique-customers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2b7df8a8",
+                  "fields": [
+                    {
+                      "name": "sum(unique_customers)",
+                      "expression": "SUM(`unique_customers`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Unique Customers",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(unique_customers)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "portfolio-value-cr",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f3c30165",
+                  "fields": [
+                    {
+                      "name": "sum(portfolio_value_cr)",
+                      "expression": "SUM(`portfolio_value_cr`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Portfolio Value (Cr)",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(portfolio_value_cr)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "portfolio-status-distribution",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "369365e3",
+                  "fields": [
+                    {
+                      "name": "loan_status",
+                      "expression": "`loan_status`"
+                    },
+                    {
+                      "name": "sum(loan_count)",
+                      "expression": "SUM(`loan_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Portfolio Status Distribution",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "loan_status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(loan_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 2,
+            "width": 5,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "risk-concentration-band",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "4132f560",
+                  "fields": [
+                    {
+                      "name": "risk_band",
+                      "expression": "`risk_band`"
+                    },
+                    {
+                      "name": "sum(defaulted_count)",
+                      "expression": "SUM(`defaulted_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Risk Concentration by Band",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "risk_band",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(defaulted_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "financial-impact-loan-status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "73b1ba3c",
+                  "fields": [
+                    {
+                      "name": "loan_status",
+                      "expression": "`loan_status`"
+                    },
+                    {
+                      "name": "sum(total_value_cr)",
+                      "expression": "SUM(`total_value_cr`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Financial Impact by Loan Status",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "loan_status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(total_value_cr)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 6,
+            "width": 5,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "executive-portfolio-health-summary",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "71641690",
+                  "fields": [
+                    {
+                      "name": "total_loans",
+                      "expression": "`total_loans`"
+                    },
+                    {
+                      "name": "active_count",
+                      "expression": "`active_count`"
+                    },
+                    {
+                      "name": "defaulted_count",
+                      "expression": "`defaulted_count`"
+                    },
+                    {
+                      "name": "overdue_count",
+                      "expression": "`overdue_count`"
+                    },
+                    {
+                      "name": "portfolio_value_cr",
+                      "expression": "`portfolio_value_cr`"
+                    },
+                    {
+                      "name": "at_risk_value_cr",
+                      "expression": "`at_risk_value_cr`"
+                    },
+                    {
+                      "name": "default_rate_pct",
+                      "expression": "`default_rate_pct`"
+                    },
+                    {
+                      "name": "health_classification",
+                      "expression": "`health_classification`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Executive Portfolio Health Summary",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "total_loans"
+                  },
+                  {
+                    "fieldName": "active_count"
+                  },
+                  {
+                    "fieldName": "defaulted_count"
+                  },
+                  {
+                    "fieldName": "overdue_count"
+                  },
+                  {
+                    "fieldName": "portfolio_value_cr"
+                  },
+                  {
+                    "fieldName": "at_risk_value_cr"
+                  },
+                  {
+                    "fieldName": "default_rate_pct"
+                  },
+                  {
+                    "fieldName": "health_classification"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
