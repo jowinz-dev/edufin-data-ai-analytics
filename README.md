@@ -26,7 +26,7 @@ Read the full executive breakdown in my [One-Page Rupee Memo](https://github.com
 
 - **Dashboards & Genie Agents:** [Pull Request #1](https://github.com/jowinz-dev/edufin-data-ai-analytics/pull/1)
 - **Watchlist Model, Cutoff Price Tag & Rupee Memo:** [Pull Request #2](https://github.com/jowinz-dev/edufin-data-ai-analytics/pull/2) | [Rupee_Memo.md](https://github.com/jowinz-dev/edufin-data-ai-analytics/blob/main/Rupee_Memo.md)
-- **My Four Minute Video walkthrough.   https://onedrive.live.com/my?viewid=d28ed9fa%2Df7aa%2D4ece%2Db8d3%2Dc128599d1035&id=%2Fpersonal%2F8ee415f5d62faaf8%2FDocuments%2FVideos%2FMy%20Edufin%20video%2Emp4&parent=%2Fpersonal%2F8ee415f5d62faaf8%2FDocuments%2FVideos
+- **My Four Minute Video walkthrough.   [video walkthrough](https://onedrive.live.com/my?viewid=d28ed9fa%2Df7aa%2D4ece%2Db8d3%2Dc128599d1035&id=%2Fpersonal%2F8ee415f5d62faaf8%2FDocuments%2FVideos%2FMy%20Edufin%20video%2Emp4&parent=%2Fpersonal%2F8ee415f5d62faaf8%2FDocuments%2FVideos)
 
 ## What Comes Next
 My current model scores loans at origination with a 0.5577 ROC-AUC because it only sees application snapshots, not ongoing repayment behavior. Next, I would add monthly payment history and overdue delinquency streaks to catch defaults earlier, and automate weekly retraining and alerts.
