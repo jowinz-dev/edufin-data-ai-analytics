@@ -14,7 +14,13 @@ I looked at 500,000 education loans worth ₹22,533.23 crore on Databricks. I fo
 
 ## The Choice I Made
 
-Out of every 100 rupees the bank lent, 12.00 rupees were lost to defaults. The board considered holding back ₹50 crore in new Q3 lending or raising the minimum CIBIL score from 600 to 650 until risk dropped. My price tag showed that raising the cutoff loses ₹9.00 in loan volume for every ₹1.00 saved in defaults. I recommended keeping the cutoff at 600, approving the ₹50 crore lending budget, and actively monitoring my top 100 watchlist instead.
+With defaults consuming ₹12.00 per ₹100 lent, the board weighed freezing ₹50 crore in new Q3 lending or raising the minimum CIBIL score from 600 to 650. My analysis showed that raising the cutoff sacrifices **₹9.00 in loan volume for every ₹1.00 saved in defaults**. I recommended:
+
+1. **Keeping the CIBIL cutoff at 600** to protect healthy loan volume.
+2. **Approving the ₹50 crore Q3 lending budget** with targeted underwriting guardrails.
+3. **Actively monitoring the Top 100 Risk Watchlist** to intervene early on high-probability defaults.
+
+Read the full executive breakdown in my [One-Page Rupee Memo](https://github.com/jowinz-dev/edufin-data-ai-analytics/blob/main/Rupee_Memo.md).
 
 ## Proof of Work
 
