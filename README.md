@@ -20,6 +20,7 @@ Out of every 100 rupees the bank lent, 12.00 rupees were lost to defaults. The b
 
 - **Dashboards & Genie Agents:** [Pull Request #1](https://github.com)
 - **Watchlist Model, Cutoff Price Tag & Rupee Memo:** [Pull Request #2](https://github.com) | [Rupee_Memo.md](https://github.com)
+- **My Four Minute Video walkthrough.   https://app.clipchamp.com/consumer/editor?driveId=8EE415F5D62FAAF8&folderId=8EE415F5D62FAAF8%21s98255e68e850455bafc66935fb7227ae&itemId=8EE415F5D62FAAF8%21s702b2e56b0804f85be1ec44d8695aeea
 
 ## What Comes Next
 My current model scores loans at origination with a 0.5577 ROC-AUC because it only sees application snapshots, not ongoing repayment behavior. Next, I would add monthly payment history and overdue delinquency streaks to catch defaults earlier, and automate weekly retraining and alerts.
