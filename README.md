@@ -18,8 +18,8 @@ Out of every 100 rupees the bank lent, 12.00 rupees were lost to defaults. The b
 
 ## Proof of Work
 
-- **Dashboards & Genie Agents:** [Pull Request #1](https://github.com)
-- **Watchlist Model, Cutoff Price Tag & Rupee Memo:** [Pull Request #2](https://github.com) | [Rupee_Memo.md](https://github.com)
+- **Dashboards & Genie Agents:** [Pull Request #1](https://github.com/jowinz-dev/edufin-data-ai-analytics/pull/2)
+- **Watchlist Model, Cutoff Price Tag & Rupee Memo:** [Pull Request #2](https://github.com/jowinz-dev/edufin-data-ai-analytics/pull/2) | [Rupee_Memo.md](https://github.com)
 - **My Four Minute Video walkthrough.   https://onedrive.live.com/my?viewid=d28ed9fa%2Df7aa%2D4ece%2Db8d3%2Dc128599d1035&id=%2Fpersonal%2F8ee415f5d62faaf8%2FDocuments%2FVideos%2FMy%20Edufin%20video%2Emp4&parent=%2Fpersonal%2F8ee415f5d62faaf8%2FDocuments%2FVideos
 
 ## What Comes Next
