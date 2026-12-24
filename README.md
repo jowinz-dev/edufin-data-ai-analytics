@@ -8,7 +8,8 @@ I looked at 500,000 education loans worth ₹22,533.23 crore on Databricks. I fo
 
 ## What I Built
 
-*  Risk Watchlist (Day 2 Block A): Trained a Random Forest model on 153,930 finished loans to score 306,299 active loans, isolating the top 100 riskiest loans worth ₹1.51 crore (52.38% average default probability). https://github.com
+*  Risk Watchlist (Day 2 Block A): Trained a Random Forest model on 153,930 finished loans to score 306,299 active loans, isolating the top 100 riskiest loans worth ₹1.51 crore (52.38% average default probability).<img width="951" height="466" alt="image" src="https://github.com/user-attachments/assets/d70f6e2c-03d2-46a8-9da7-a010ca26c212" />
+
 
 *  Credit Cutoff Price Tag (Day 2 Block B): Priced the board's proposal to raise the CIBIL cutoff from 600 to 650 and found it would turn away 61,544 loans worth ₹3,867.12 crore just to avoid ₹430.13 crore in defaults. See it: Pull Request #2
 *  I also built 3 interactive dashboards (Portfolio Health, Customer Risk, and Time Analysis) and 3 Genie AI agents that answer stakeholder questions in plain English. See them: Pull Request #1
