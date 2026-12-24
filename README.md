@@ -22,7 +22,7 @@ Recruiters click links, not promises. Give them things to open.
 • My dashboards & Genie agents: Pull Request #1
 • My first pull request: Dashboard & Agents PR #1
 • My second pull request: Watchlist, Cutoff Price Tag & Money Memo PR #2. It holds my one page money memo.
-• My video: 4-Minute Walkthrough. four minutes, on camera.
+• My video: 4-Minute Walkthrough. four minutes, on camera.https://1drv.ms/v/c/8ee415f5d62faaf8/IQD4iWgVL1XpQK35uDZgLKszAe1nahfUP2NReodv_uXFEiU?e=aouyBT
 
 ## What Comes Next
 My current model scores loans at origination with a 0.5577 ROC-AUC because it only sees application snapshots, not ongoing repayment behavior. Next, I would add monthly payment history and overdue delinquency streaks to catch defaults earlier, and automate weekly retraining and alerts.
